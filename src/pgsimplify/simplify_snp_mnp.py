@@ -316,7 +316,6 @@ def build_bubbles_chains(bubbles):
             chain.append(nxt)
             current = nxt
         chains.append(chain)
-
     return chains
 
 

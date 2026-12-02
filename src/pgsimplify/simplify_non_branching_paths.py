@@ -41,6 +41,8 @@ def get_non_branching_nodes(graph : Graph):
                 orient = invert_orient(orient)
             # Should not happen
             if len(orient) == 0:
+                right_possible = False
+                left_possible = False
                 continue
             # May happen, but is not non-branching node
             if len(orient) != 1:
@@ -71,6 +73,8 @@ def get_non_branching_nodes(graph : Graph):
                     orient = invert_orient(orient)
                 # Should not happen
                 if len(orient) == 0:
+                    right_possible = False
+                    left_possible = False
                     continue
                 # May happen, but is not non-branching node
                 if len(orient) != 1:
@@ -212,7 +216,6 @@ def build_non_branching_paths(chain_nodes):
 
             if len(chain) > 1 :
                 chains.append(chain)
-
     return chains
 
 
@@ -288,7 +291,6 @@ def compress_non_branching_paths(graph : Graph):
 
     for pdata in graph.paths.values():
         new_path = []
-
         for node, orient in pdata["path"]:
             if node not in graph.segments:
                 continue

@@ -1,5 +1,6 @@
 import os
 import time
+from pathlib import Path
 from gfagraphs import Graph
 from collections import defaultdict
 from itertools import pairwise
@@ -97,7 +98,7 @@ def extract_subgraphs(graph, bubbles, min_variant_size):
                             discarded.add(pid)
                             bubbles[pid] = None
                         else:
-                            print(f"Warning : Unkown interval state : {state[pid]["mode"]} (should be 0, 1, -1)")
+                            print(f"Warning : Unkown interval state : {state[pid]['mode']} (should be 0, 1, -1)")
 
             # If the node is a bubble sink
             if node in end_map:
@@ -125,7 +126,7 @@ def extract_subgraphs(graph, bubbles, min_variant_size):
                             discarded.add(pid)
                             bubbles[pid] = None
                         else:
-                            print(f"Warning : Unkown interval state : {state[pid]["mode"]} (should be 0, 1, -1)")
+                            print(f"Warning : Unkown interval state : {state[pid]['mode']} (should be 0, 1, -1)")
 
         # At the end of the path, if interval are still open, it means the bubble doesn't correspond to variant definition
         # Bubble is added to discarded so that the bubble will not be simplified
@@ -500,19 +501,36 @@ def compress_bubbles_pipeline(
 
     total_node_number = len(graph.segments)
 
+    # Save all bubble boundaries before extracting subgraphs - TEMPORARY
+    all_boundaries = [
+        bubble.boundaries for bubble in bubbles_list
+    ]
+
     # Compute interior nodes and size of bubbles
     extract_subgraphs(graph, bubbles_list, min_variant_size)
     node_and_size_extraction_time = time.perf_counter()
+
+    # Save boundaries of bubbles that were not selected for abstraction - TEMPORARY
+    unselected_file = Path(output_dir) / "unselected_bubbles.txt"
+    with open(unselected_file, "w") as f:
+        for i, bubble in enumerate(bubbles_list):
+            if bubble is None:
+                start, end = all_boundaries[i]
+                f.write(f"{start}\t{end}\n")
 
     # Select the bubbles to simplify, which are the ones that are smaller than min_variant_size 
     # and whose parent not simplified (if the parent is simplified, it will contain the current bubble, so non need to simplify it)
     print("Select variants to simplify...")
     bubbles_to_abstract = {}
+    nb_simplified_bubbles = 0
     for i, bubble in enumerate(bubbles_list):
         if bubble is None :
             continue
         if bubble.parent is None or bubbles_list[bubble.parent] is None :
             bubbles_to_abstract[i] = bubble
+            nb_simplified_bubbles += 1
+        elif bubbles_list[bubble.parent] is not None :
+            nb_simplified_bubbles += 1
 
     bubbles_selection_time = time.perf_counter()
 
@@ -536,7 +554,7 @@ def compress_bubbles_pipeline(
     "after_small_variants": total_node_number_end,
     "removed_small_variants": total_node_number - total_node_number_end,
     "nb_bubbles_detected": len(bubbles_list),
-    "nb_bubbles_simplified": len(bubbles_to_abstract),
+    "nb_bubbles_simplified": nb_simplified_bubbles,
     "bubbles_load_and_index_time": bubble_load_and_index_time,
     "graph_load_time": graph_load_time,
     "node_and_size_extraction_time": node_and_size_extraction_time,
