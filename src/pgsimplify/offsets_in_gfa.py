@@ -10,11 +10,10 @@ Note that any non-referenced walk in this field means that the node
 is not inside the given walk.
 """
 import re
-from gfagraphs import Graph
 from collections import defaultdict
-from pathlib import Path
 
-from pgsimplify.utils import load_subgraphs
+from pgsimplify.utils import load_subgraphs, load_simplified_graph
+
 
 def compute_offsets(graph, subgraphs):
     """
@@ -129,32 +128,8 @@ def pipeline_offsets(input_dir : str, output_file: str):
     output_file : Path
         File to save the obtained graph
     """
-    input_dir = Path(input_dir)
-    if input_dir.is_dir():
-        print("Loading main graph...")
-        main_graph_path = input_dir / "main_graph.gfa"
-        if not main_graph_path.exists():
-            raise FileNotFoundError(f"Missing required input: {main_graph_path}")
-        graph = Graph(str(main_graph_path), with_sequence=True)
-
-        print("Loading subgraphs...")
-        subgraphs_dir = input_dir / "subgraphs"
-        if not subgraphs_dir.exists():
-            raise FileNotFoundError(f"Missing required input: {subgraphs_dir}")
-        subgraphs = load_subgraphs(subgraphs_dir)
-        print(f"Loaded {len(subgraphs)} subgraphs")
-
     
-    elif input_dir.suffix == ".gfa":
-        if not input_dir.exists():
-            raise FileNotFoundError(f"Missing graph: {input_dir}")
-        graph = Graph(str(input_dir), with_sequence=True)
-        subgraphs = {}
-
-    else :
-        raise ValueError(
-        "Input must be either an existing directory or a '.gfa' file."
-    )
+    graph, subgraphs = load_simplified_graph(input_dir)
 
     print("Computing offsets...")
     compute_offsets(

@@ -11,6 +11,7 @@ from pgsimplify.simplify_non_branching_paths import compress_non_branching_paths
 from pgsimplify.simplify_snp_mnp import compress_bubbles_chains
 from pgsimplify.simplify_small_variants import compress_bubbles_pipeline
 from pgsimplify.offsets_in_gfa import pipeline_offsets
+from pgsimplify.node_mapping import pipeline_node_mapping
 from pgsimplify.utils import write_report, compute_snarls, compute_bubblegun_bubbles, compute_panbubbles, parse_bubblegun_bubbles, parse_snarls, parse_panbubbles
 
 def compress_graph(input_gfa, max_len_to_collapse, tmpdir):
@@ -273,6 +274,31 @@ def main():
         help="Output GFA file with computed PO tags."
     )
 
+    # Command mapping
+    parser_mapping = subparsers.add_parser( 
+        "mapping",
+        help="Compute node mapping between original and simplified graph."
+    )
+
+    parser_mapping.add_argument(
+            "original_graph_input_dir",
+            type=str,
+            help="Original graph in GFA format"
+        )
+    
+    parser_mapping.add_argument(
+        "simplified_graphinput_dir",
+        type=str,
+        help="Directory produced by the simplify command containing main_graph.gfa and subgraphs/ directory containing the subgraphs"
+    )
+    
+    parser_mapping.add_argument(
+        "output",
+        type=str,
+        help="Output tabulated file to save node mapping between original and simplified graph."
+    )
+
+
     args = parser.parse_args()
 
 
@@ -293,6 +319,12 @@ def main():
             args.output,
         )
 
+    elif args.command == "mapping":
+        pipeline_node_mapping(
+            args.original_graph_input_dir,
+            args.simplified_graphinput_dir,
+            args.output
+        )
 
    
 if __name__ == "__main__":

@@ -387,7 +387,7 @@ def get_substitutor(letters):
     return out
 
 
-def load_subgraphs(subgraphs_dir):
+def load_subgraphs(subgraphs_dir, load_sequences: bool = True):
     """
     Load all subgraphs (gfa format) and index them by name
     
@@ -412,9 +412,49 @@ def load_subgraphs(subgraphs_dir):
 
         sg_name = match.group(1)
 
-        subgraphs[sg_name] = Graph(str(gfa_file), with_sequence=True)
+        subgraphs[sg_name] = Graph(str(gfa_file), with_sequence=load_sequences)
 
     return subgraphs
+
+def load_simplified_graph(input_dir: str, load_sequences: bool = True):
+    """
+    Load the simplified graph and its subgraphs from the specified input directory.
+    Parameter
+    ----------
+    subgraphs_dir : str
+        Directory containing main graph and subgraph directory
+    
+    Returns
+    -------
+    graph, dict[Graph]
+        The simplified graph and the subgraph dictionnary indexed by their name
+    """
+    input_dir = Path(input_dir)
+    if input_dir.is_dir():
+        print("Loading main graph...")
+        main_graph_path = input_dir / "main_graph.gfa"
+        if not main_graph_path.exists():
+            raise FileNotFoundError(f"Missing required input: {main_graph_path}")
+        graph = Graph(str(main_graph_path), with_sequence=load_sequences)
+    
+        print("Loading subgraphs...")
+        subgraphs_dir = input_dir / "subgraphs"
+        if not subgraphs_dir.exists():
+            raise FileNotFoundError(f"Missing required input: {subgraphs_dir}")
+        subgraphs = load_subgraphs(subgraphs_dir, load_sequences=load_sequences)
+        print(f"Loaded {len(subgraphs)} subgraphs")
+        
+    elif input_dir.suffix == ".gfa":
+        if not input_dir.exists():
+            raise FileNotFoundError(f"Missing graph: {input_dir}")
+        graph = Graph(str(input_dir), with_sequence=load_sequences)
+        subgraphs = {}
+    
+    else :
+        raise ValueError(
+        "Input must be either an existing directory or a '.gfa' file."
+    )
+    return graph, subgraphs
 
 def write_report(
     output_dir,
