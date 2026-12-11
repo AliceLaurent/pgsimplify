@@ -9,7 +9,7 @@ from pathlib import Path
 from pgsimplify.utils import load_simplified_graph
 from pgsimplify.offsets_in_gfa import compute_offsets
 
-def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[str, Graph]) -> dict[str, list[tuple[str, str, int, int]]]:
+def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[str, Graph]) -> list[tuple[str, str, int, int] | None]:
     """
     Create mapping dictionnary giving for each node of the original graph, the subgraph it is in (if any), the simplified node it is part of and the start and end positions of the orignanl node on the simplified one
     Parameter
@@ -25,8 +25,22 @@ def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[st
     dict[str, list[tuple[str, str, int, int]]]
         A mapping dictionnary giving for each node of the original graph positions informations on simplified graph
     """
-    # Dictionnary for mapping
-    node_mapping = defaultdict(list)
+    # Check if node IDs are consecutive integers starting from 1
+    # If they are, we can use a list for the mapping to have them sorted in the mapping file, otherwise we use a dict to keep the mapping
+    node_ids = list(original_graph.segments.keys())
+    consecutive_ids = True
+    try:
+        node_ids_int = [int(node) for node in node_ids]
+        consecutive_ids = (
+            len(set(node_ids_int)) == len(node_ids_int)
+            and set(node_ids_int) == set(range(1, len(node_ids) + 1))
+        )
+    except ValueError:
+        consecutive_ids = False
+    if consecutive_ids:
+        node_mapping = [None] * (len(node_ids) + 1)
+    else:
+        node_mapping = {}
 
     # If a node has multiple positions on a path, we keep track of the number of positions already processed
     multiple_positions_original_nodes = defaultdict(int)
@@ -85,22 +99,35 @@ def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[st
                     subgraph_node = subgraphs[main_graph_node].paths[subgraph_path_name]['path'][subgraph_path_index][0]
                     subgraph_node_position = subgraphs[main_graph_node].segments[subgraph_node]['PO'][subgraph_path_name][multiple_positions_simplified_nodes[main_graph_node]]
 
-                    # Compute node mapping)
-                    node_map = (main_graph_node, subgraph_node, node_position[0] - main_graph_node_position[0] - subgraph_node_position[0], node_position[0] - main_graph_node_position[0] - subgraph_node_position[0] + node_size -1)
+                    # Compute node mapping
+                    print(f"Node {node} has original position {node_position} on path {name}, main graph node {main_graph_node} has position {main_graph_node_position} and subgraph node {subgraph_node} has position {subgraph_node_position}.")
+                    if node_position[2] == '-':
+                        node_map = (main_graph_node, subgraph_node, main_graph_node_position[0] + subgraph_node_position[1] - node_position[1], main_graph_node_position[0] + subgraph_node_position[1] - node_position[1] + node_size -1)
+                    else:
+                        node_map = (main_graph_node, subgraph_node, node_position[0] - main_graph_node_position[0] - subgraph_node_position[0], node_position[0] - main_graph_node_position[0] - subgraph_node_position[0] + node_size -1)
 
                     # Update subgraph path index if the node position is at the end of the subgraph node position
                     if node_position[1] == subgraph_node_position[1] + main_graph_node_position[0]:
                         subgraph_path_index += 1
                 else :
                     # If the main graph node is not a subgraph, the mapping is simpler
-                    node_map = ("-1", main_graph_node, node_position[0] - main_graph_node_position[0], node_position[0] - main_graph_node_position[0] + node_size -1)
-
+                    if node_position[2] == '-':
+                        node_map = ("-1", main_graph_node, main_graph_node_position[1] - node_position[1], main_graph_node_position[1] - node_position[1] + node_size -1)
+                    else:
+                        node_map = ("-1", main_graph_node, node_position[0] - main_graph_node_position[0], node_position[0] - main_graph_node_position[0] + node_size -1)
+                        
                 # Check that all paths give the same mapping for a node, if not, print a warning
-                if node in node_mapping and node_mapping[node] != node_map:
-                    print(f"Warning: Node {node} has multiple mappings: {node_mapping[node]} and {node_map}.")
+                if consecutive_ids:
+                    node_index = int(node)
+                    if node_mapping[node_index] is not None and node_mapping[node_index] != node_map:
+                        print(f"Warning: Node {node} has multiple mappings: {node_mapping[node_index]} and {node_map}.")
+                else:
+                    node_index = node
+                    if node in node_mapping and node_mapping[node] != node_map:
+                        print(f"Warning: Node {node} has multiple mappings: {node_mapping[node]} and {node_map}.")
 
-                # Add the mapping to the dictionnary
-                node_mapping[node] = node_map
+                # Add mapping to the list/dictionnary of mappings
+                node_mapping[node_index] = node_map
 
                 # Update main graph path index if the node position is at the end of the main graph node position
                 if node_position[1] == main_graph_node_position[1]:
@@ -112,24 +139,24 @@ def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[st
                 raise ValueError(f"Node {node} position {node_position} is not within main graph node {main_graph_node} position {main_graph_node_position}.")
     return node_mapping
 
-def write_node_mapping(node_mapping: dict[str, list[tuple[str, str, int, int]]], output_file: str):
-    """
-    Write the node mapping to a file.
-    Parameter
-    ----------
-    node_mapping : dict[str, list[tuple[str, str, int, int]]]
-        The node mapping
-    output_file : str
-        The output file path
-    """
+def write_node_mapping(node_mapping, output_file: str):
+
     with open(output_file, 'w') as f:
         f.write("original_node\tsimplified_node\tsubgraph_node\tstart_position\tend_position\n")
-        for original_node, mapping in node_mapping.items():
-            simplified_node, subgraph_node, start_position, end_position = mapping
-            f.write(
-                f"{original_node}\t{simplified_node}\t{subgraph_node}\t"
-                f"{start_position}\t{end_position}\n"
-            )
+
+        if isinstance(node_mapping, list):
+            iterator = enumerate(node_mapping)
+        else:
+            iterator = node_mapping.items()
+
+        for original_node, mapping in iterator:
+            if mapping is not None:
+                simplified_node, subgraph_node, start_position, end_position = mapping
+
+                f.write(
+                    f"{original_node}\t{simplified_node}\t{subgraph_node}\t"
+                    f"{start_position}\t{end_position}\n"
+                )
 
 
 def pipeline_node_mapping(original_graph_input_dir : str, simplified_graph_input_dir : str,output_file: str):
