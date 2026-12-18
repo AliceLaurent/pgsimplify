@@ -42,10 +42,6 @@ def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[st
     else:
         node_mapping = {}
 
-    # If a node has multiple positions on a path, we keep track of the number of positions already processed
-    multiple_positions_original_nodes = defaultdict(int)
-    multiple_positions_simplified_nodes = defaultdict(int)
-
     # Check that both graphs have the same paths
     if set(original_graph.paths.keys()) != set(simplified_graph.paths.keys()):
         raise ValueError("Original and simplified graphs must have the same paths.")
@@ -53,19 +49,26 @@ def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[st
     # Position mapping is computed for each path
     # Most (but not all) of the node will appear several times, but the result should be the same for any path
     for name, pdata in original_graph.paths.items():
+        # If a node has multiple positions on a path, we keep track of the number of positions already processed
+        multiple_positions_original_nodes = defaultdict(int)
+        multiple_positions_simplified_nodes = defaultdict(int)
+            
         # Variable to keep track of the position on simplified graoh (and inside subgraph if any)
         main_graph_path_index = 0
         subgraph_path_index = None
-
+       
         # Course of the path in the original graph
         for node, _ in pdata['path']:
 
             # Get the position of the node on the original graph
             node_position_list = original_graph.segments[node]['PO'][name]
+            if multiple_positions_original_nodes[node] >= len(node_position_list):
+                raise ValueError(f"Path {name}: Node {node} has more positions than expected: {multiple_positions_original_nodes[node]} >= {len(node_position_list)}")
+            node_position = node_position_list[multiple_positions_original_nodes[node]]
             # Handle the case of multiple positions for the same node on the same path
             if len(node_position_list) > 1:
                 multiple_positions_original_nodes[node] += 1
-            node_position = node_position_list[multiple_positions_original_nodes[node] - 1]
+            
 
             # Get node size
             node_size = node_position[1] - node_position[0]
@@ -73,9 +76,6 @@ def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[st
             # Get the position of the node on the simplified graph
             main_graph_node = simplified_graph.paths[name]['path'][main_graph_path_index][0]
             main_graph_node_position_list = simplified_graph.segments[main_graph_node]['PO'][name]
-            # Handle the case of multiple positions for the same node on the same path
-            if len(main_graph_node_position_list) > 1:
-                multiple_positions_simplified_nodes[main_graph_node] += 1
             main_graph_node_position = main_graph_node_position_list[multiple_positions_simplified_nodes[main_graph_node]]
 
             # Check that the node position is inside the main graph node position
@@ -87,7 +87,7 @@ def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[st
                     if multiple_positions_simplified_nodes[main_graph_node] == 0:
                         subgraph_path_name = f"{name}@0"
                     else:
-                        subgraph_path_name = f"{name}@{multiple_positions_simplified_nodes[main_graph_node] - 1}"
+                        subgraph_path_name = f"{name}@{multiple_positions_simplified_nodes[main_graph_node]}"
                     if subgraph_path_name not in subgraphs[main_graph_node].paths:
                         raise ValueError(f"Path {subgraph_path_name} not found in subgraph {main_graph_node}.")
 
@@ -97,24 +97,47 @@ def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[st
 
                     # Get the position of the node inside the subgraph
                     subgraph_node = subgraphs[main_graph_node].paths[subgraph_path_name]['path'][subgraph_path_index][0]
-                    subgraph_node_position = subgraphs[main_graph_node].segments[subgraph_node]['PO'][subgraph_path_name][multiple_positions_simplified_nodes[main_graph_node]]
+                    subgraph_node_position = subgraphs[main_graph_node].segments[subgraph_node]['PO'][subgraph_path_name][multiple_positions_simplified_nodes[main_graph_node] - 1]
 
                     # Compute node mapping
-                    print(f"Node {node} has original position {node_position} on path {name}, main graph node {main_graph_node} has position {main_graph_node_position} and subgraph node {subgraph_node} has position {subgraph_node_position}.")
-                    if node_position[2] == '-':
-                        node_map = (main_graph_node, subgraph_node, main_graph_node_position[0] + subgraph_node_position[1] - node_position[1], main_graph_node_position[0] + subgraph_node_position[1] - node_position[1] + node_size -1)
+                    # if node == "23958":
+                    #     print(f"Node {node} has original position {node_position} on path {name}, main graph node {main_graph_node} has position {main_graph_node_position} and subgraph node {subgraph_node} has position {subgraph_node_position}.")
+                    # if node_position[2] == '-' :
+                    #     node_map = (main_graph_node, subgraph_node, main_graph_node_position[0] + subgraph_node_position[1] - node_position[1], main_graph_node_position[0] + subgraph_node_position[1] - node_position[1] + node_size -1)
+                    # else:
+                    #     node_map = (main_graph_node, subgraph_node, node_position[0] - main_graph_node_position[0] - subgraph_node_position[0], node_position[0] - main_graph_node_position[0] - subgraph_node_position[0] + node_size -1)
+                    
+                    if node_position[2] == '+' :
+                        np = node_position[0]
                     else:
-                        node_map = (main_graph_node, subgraph_node, node_position[0] - main_graph_node_position[0] - subgraph_node_position[0], node_position[0] - main_graph_node_position[0] - subgraph_node_position[0] + node_size -1)
-
+                        np = node_position[1]
+                    if subgraph_node_position[2] == '+' :
+                        snp = subgraph_node_position[0]
+                    else : 
+                        snp = subgraph_node_position[1]
+                    if main_graph_node_position[2] == '+' :
+                        node_mapping_position = np - main_graph_node_position[0] - snp
+                    else :
+                        node_mapping_position = main_graph_node_position[0] + snp - np
+                    node_map = (main_graph_node, subgraph_node, node_mapping_position, node_mapping_position + node_size -1)
                     # Update subgraph path index if the node position is at the end of the subgraph node position
                     if node_position[1] == subgraph_node_position[1] + main_graph_node_position[0]:
                         subgraph_path_index += 1
                 else :
                     # If the main graph node is not a subgraph, the mapping is simpler
-                    if node_position[2] == '-':
-                        node_map = ("-1", main_graph_node, main_graph_node_position[1] - node_position[1], main_graph_node_position[1] - node_position[1] + node_size -1)
+                    # if node_position[2] == '-':
+                    #     node_map = ("-1", main_graph_node, main_graph_node_position[1] - node_position[1], main_graph_node_position[1] - node_position[1] + node_size -1)
+                    # else:
+                    #     node_map = ("-1", main_graph_node, node_position[0] - main_graph_node_position[0], node_position[0] - main_graph_node_position[0] + node_size -1)
+                    if node_position[2] == '+' :
+                        np = node_position[0]
                     else:
-                        node_map = ("-1", main_graph_node, node_position[0] - main_graph_node_position[0], node_position[0] - main_graph_node_position[0] + node_size -1)
+                        np = node_position[1]
+                    if main_graph_node_position[2] == "+":
+                        node_mapping_position = np - main_graph_node_position[0]
+                    else :
+                        node_mapping_position = main_graph_node_position[1] - np
+                    node_map = ("-1", main_graph_node, node_mapping_position, node_mapping_position + node_size -1)
                         
                 # Check that all paths give the same mapping for a node, if not, print a warning
                 if consecutive_ids:
@@ -133,10 +156,13 @@ def map_nodes(original_graph: Graph, simplified_graph: Graph, subgraphs: dict[st
                 if node_position[1] == main_graph_node_position[1]:
                     main_graph_path_index += 1
                     subgraph_path_index = None
+                    # Handle the case of multiple positions for the same node on the same path
+                    if len(main_graph_node_position_list) > 1 :
+                        multiple_positions_simplified_nodes[main_graph_node] += 1
 
             # Case were the node position is not inside the main graph node position (Should not happen)
             else:
-                raise ValueError(f"Node {node} position {node_position} is not within main graph node {main_graph_node} position {main_graph_node_position}.")
+                raise ValueError(f"On path {name}, node {node} position {node_position} is not within main graph node {main_graph_node} position {main_graph_node_position}.")
     return node_mapping
 
 def write_node_mapping(node_mapping, output_file: str):
