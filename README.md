@@ -16,7 +16,11 @@ The two commands are independent: if the input graph has not been simplified, th
 ## Software
 
 - Python >= 3.10
-- `vg` (must be installed and available in the system `PATH`)
+- A detection tool among `VG`,  `Billi` and `Bubblegun` (must be installed and available in the system `PATH`)
+
+`VG` installation : https://github.com/vgteam/vg
+`Billi` installation : https://github.com/at-cg/billi
+`Bubblegun` installation : https://github.com/fawaz-dabbaghieh/bubble_gun
 
 ## Python dependencies
 
@@ -89,12 +93,13 @@ pgsimplify simplify <input_gfa> <output_dir> [options]
 
 | Argument | Default | Description |
 |----------|---------|-------------|
-| `--max-len-to-collapse` | `50` | Maximum MNP length to collapse. |
+| `--max-len-to-collapse` | `50` | Maximum MNP length to collapse (in bases). |
 | `--min-variant-size` | `50` | Variants smaller than this threshold are simplified. |
 | `--no-subgraphs-save` | disabled | Do not export subgraphs generated during simplification. |
 | `--keep-temporary-files` | disabled | Do not supresse temporary files at the end of execution. |
+| `--bubble-detector` | vgsnarls | Uses the selected bubble detection tool among `vgsnarls`, `billi` or `bubblegun` to select variants to simplify |
 
-Example:
+### Examples
 
 ```bash
 pgsimplify simplify graph.gfa results/
@@ -106,7 +111,27 @@ or
 pgsimplify simplify graph.gfa results/ \
     --max-len-to-collapse 100 \
     --min-variant-size 75
+    --bubble-detector billi
 ```
+
+### Output
+
+The simplification step generates:
+
+```text
+output_dir/
+├── main_graph.gfa
+├── subgraphs/
+└── simplification_report.txt
+```
+
+where:
+
+- **main_graph.gfa** is the simplified graph.
+- **subgraphs/** contains one GFA file for each exported subgraph (unless `--no-subgraphs-save` is specified).
+- **simplification_report.txt** gives informations about parameters, execution, statistics and performance of the pipeline. 
+**Note:** Peak memory usage is calculated correctly on macOS and Linux and divided by 1024² in other cases.
+Temporary files required by `VG` are created automatically during execution and removed afterwards.
 
 ---
 
@@ -128,53 +153,42 @@ input_dir/
 ├── offsets.txt
 └── subgraphs/
 ```
+---
+
+## Mapping
+
+Write node mapping from original to simplify graph to a file.
+The mapping file contains one line for each node of the original graph.
+Each line contains 5 columns :
+    - The node id in original graph 
+    - If the original node is in the main graph (-1) or in a subgraph (subraph id)
+    - The simplified node containing the original one (in the main graph or in the subraph if any)
+    - The positions of original node on this simplified node (base offstet starting at the beginning of the node)
+
+
+```bash
+pgsimplify mapping <original_graph> <simplified_graph_dir> <output_file>
+```
 
 ### Required arguments
 
 | Argument | Description |
 |----------|-------------|
-| `input_dir` | Graph file or directory produced by the `simplify` command. |
-| `output_gfa` | GFA file to store output graph containing the computed PO tags. |
+| `original_graph` | Original graph in GFA format. |
+| `simplified_graph_dir` | Simplified graph directory produced by the `simplify` command. |
+| `output_file` | Tabulated file to save node mapping. |
 
-Example:
-
-```bash
-pgsimplify offset results/ graph_with_offsets.gfa
-```
-
-If the input directory does not contain the expected files, the command reports an error.
-
----
-
-# Output of the simplify command
-
-The simplification step generates:
-
-```text
-output_dir/
-├── main_graph.gfa
-├── subgraphs/
-└── simplification_report.txt
-```
-
-where:
-
-- **main_graph.gfa** is the simplified graph.
-- **subgraphs/** contains one GFA file for each exported subgraph (unless `--no-subgraphs-save` is specified).
-- **simplification_report.txt** gives informations about parameters, execution, statistics and performance of the pipeline. 
-**Note:** Peak memory usage is calculated correctly on macOS and Linux and divided by 1024² in other cases.
-Temporary files required by `vg` are created automatically during execution and removed afterwards.
+If simplified graph was not built using the original graph, the command reports an error.
 
 ---
 
 # Pipeline overview
 
-The simplification pipeline consists of two main stages.
+The simplification pipeline consists of three main stages.
 
-1. Graph compression.
-2. Graph simplification based on the snarl decomposition computed by `vg`.
-
-Snarls are computed internally using the `vg` toolkit. Intermediate files required for the conversion between GFA and VG formats are handled automatically.
+1. Non-branching path compression, also called normalization
+2. SNP and MNP compression using consensus sequences (IUPAC code)
+3. Extraction of remaining small variant detected using a bubble detection tool (VG, Billi or Bubblegun)
 
 ---
 
@@ -188,7 +202,8 @@ The original graph contains around 30 000 nodes. You can vizualise it before and
 
 # Limitations
 
-- The pipeline currently relies on the `vg` toolkit to compute snarls.
+- Some PGGB graphs are not, or not correctly load by gfagraphs.
+- The pipeline currently relies on external detection tools to compute snarls.
 - The expected directory structure for the `offset` command must be preserved.
 
 ---
@@ -196,9 +211,3 @@ The original graph contains around 30 000 nodes. You can vizualise it before and
 # License
 
 This project is distributed under the **GNU Affero General Public License v3.0**. See the `LICENSE` file for details.
-
----
-
-# Author
-
-Alice Laurent
